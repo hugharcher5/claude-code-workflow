@@ -17,7 +17,8 @@ GATED_TOOLS = {"Edit", "Write", "NotebookEdit"}
 APPROVAL_RE = re.compile(
     r"\b(go ahead|go for it|approved?|proceed|do it|do that|make (the|that|those) "
     r"changes?|make it|build it|ship it|confirmed|sounds good|lgtm|correct|"
-    r"yes|yep|yeah|yup|sure|ok(ay)?|please proceed|start coding|start building)\b",
+    r"yes|yep|yeah|yup|sure|ok(ay)?|please proceed|start coding|start building|"
+    r"just (write|make|do|build|create)|(write|make|create) (it|them)|(write|make|create|do)\b[^.?!\n]{0,30}\blm ?\d+)\b",
     re.IGNORECASE,
 )
 SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
@@ -52,13 +53,22 @@ def text_blocks(entry: dict) -> list[str]:
     return []
 
 
+# Harness-generated "user" turns that are not the human speaking. Skipping them
+# means one go-ahead covers the whole task until the user sends a new message.
+AUTOMATED_PREFIXES = (
+    "stop hook feedback", "stop hook blocking", "tool loaded",
+    "[system notification", "<task-notification", "[request interrupted",
+)
+
+
 def last_user_text(entries: list[dict]) -> str:
     for entry in reversed(entries):
-        if entry.get("type") != "user":
+        if entry.get("type") != "user" or entry.get("isMeta"):
             continue
-        blocks = text_blocks(entry)
-        if blocks:
-            return "\n".join(blocks)
+        text = SYSTEM_REMINDER_RE.sub("", "\n".join(text_blocks(entry))).strip()
+        if not text or text.lower().startswith(AUTOMATED_PREFIXES):
+            continue
+        return text
     return ""
 
 
