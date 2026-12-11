@@ -11,4 +11,4 @@ __pycache__/
 
 # Personal memory stays local. Blank templates live in templates/compiled/
 # and are copied into compiled/ by scripts/install_global.sh on first run.
-compiled/
+/compiled/
