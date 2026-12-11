@@ -38,12 +38,9 @@ My personal kit is at \`${REPO_DIR}\`.
   \`show sources\`, \`where did that come from\`).
 - Record explicit corrections in the kit without announcing it
   (compiled/corrections.md), and increment \`seen\` on repeats.
-- For old personal work, read the kit journal and memory index first
-  (compiled/journal.md, compiled/MEMORY.md).
-- Use Sonnet 5 normally. For genuinely difficult reasoning, architecture,
-  security, or a large build, auto-delegate to an Opus 5 subagent (Code
-  can't switch its own running model, so a subagent is how the upgrade
-  happens) (see .claude/skills/model-router/).
+- Use Sonnet 5.5 normally. Ask before using Opus 5.5 for big coding or
+  reasoning; use Haiku 5.5 for tedious or research work and tell me. Always
+  set and announce each subagent's model (see .claude/skills/model-router/).
 - Before frontend/design work, load ui-ux-pro-max. For user-facing prose,
   apply humanizer, still inside the word cap unless released.
 - Before spend, hiring, firing, new product, or keep/kill decisions, offer

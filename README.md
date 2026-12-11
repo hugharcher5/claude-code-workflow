@@ -29,38 +29,36 @@ I built it because I run a day job, a startup, my own ventures and a job search 
 | **Google Calendar** | Schedules and deadlines alongside tasks. |
 | **Claude Docs** | Shareable living documents when something needs to be written up properly. |
 
-## The thirteen features
+## The eleven features
 
 These are implemented once here and used in every project.
 
 1. **A short, plain voice (about 60 words, 85 at most).** Answers stay brief unless I ask for detail. A Stop hook enforces this: it counts the words in every reply, ignoring code and tables, and makes Claude rewrite anything over the cap. Saying "in detail" lifts the limit.
 2. **Plan before code.** Claude sets out what it will change and waits for "go ahead" before editing any file. A hook enforces this too, so the assistant can't skip the step even on a request I've already made.
-3. **Reviewed memory compiler.** A script turns raw chat exports and my journal into candidate memory. Nothing becomes trusted until I've seen it as a diff and accepted it, so the assistant never "remembers" something I didn't approve.
-4. **Memory lint.** Before compiled memory is relied on, a linter checks it for broken links, leaked secrets and junk entries.
-5. **Learning from corrections.** When I correct the assistant, it fixes the task first and then quietly logs the rule with a count. Repeated corrections stand out and can be promoted into permanent rules.
-6. **Sources on request.** Claude keeps a private ledger of where each claim came from (something I said, a file or a web page, with a trust rating). It shows the ledger only when I ask, and anything unsourced is labelled a guess.
-7. **Safe secret handling.** API keys go into a project's `.env` through a silent prompt. They're never echoed, logged or stored in this kit.
-8. **UI/UX Pro Max.** A searchable design library (styles, palettes, font pairings, UX rules, chart types) that's loaded before any frontend work, so interfaces start from good design defaults.
-9. **Humanizer.** User-facing writing is rewritten to remove the usual signs of AI text: inflated claims, filler, stock phrases, repetitive structure.
-10. **Courtroom decision mode.** For decisions about spending, hiring, product or keep/kill, four isolated sub-agents argue the case. The Believer and Sceptic make opposing cases, the Financial agent runs the numbers, and the Judge sees only their briefs before ruling. Verdicts come with conditions and are saved as records.
-11. **Model routing.** Everyday work runs on a fast model. Hard architecture, security, high-stakes decisions and large builds are handed automatically to a stronger model running as a sub-agent.
-12. **Public APIs for data.** When a project needs data (market prices, fundamentals, macro, weather), Claude checks the [public-apis](https://github.com/public-apis/public-apis) catalogue first and prefers free or no-key APIs over scrapers or paid feeds.
-13. **MarkItDown.** Before reading a PDF, Office file, web page or YouTube link, Claude converts it to Markdown with Microsoft's [markitdown](https://github.com/microsoft/markitdown), which is easier for AI to read. It runs from its own pinned install, only on files I point it at, with third-party plugins off.
+3. **Learning from corrections.** When I correct the assistant, it fixes the task first and then quietly logs the rule with a count. Repeated corrections stand out and can be promoted into permanent rules.
+4. **Sources on request.** Claude keeps a private ledger of where each claim came from (something I said, a file or a web page, with a trust rating). It shows the ledger only when I ask, and anything unsourced is labelled a guess.
+5. **Safe secret handling.** API keys go into a project's `.env` through a silent prompt. They're never echoed, logged or stored in this kit.
+6. **UI/UX Pro Max.** A searchable design library (styles, palettes, font pairings, UX rules, chart types) that's loaded before any frontend work, so interfaces start from good design defaults.
+7. **Humanizer.** User-facing writing is rewritten to remove the usual signs of AI text: inflated claims, filler, stock phrases, repetitive structure.
+8. **Courtroom decision mode.** For decisions about spending, hiring, product or keep/kill, four isolated sub-agents argue the case. The Believer and Sceptic make opposing cases, the Financial agent runs the numbers, and the Judge sees only their briefs before ruling. Verdicts come with conditions and are saved as records.
+9. **Model routing (smart suggest).** Everyday work runs on Sonnet. Claude asks before using Opus for big coding or reasoning, uses Haiku for tedious or research work and says so, and sets every sub-agent's model explicitly so a fleet never burns limits on Opus.
+10. **Public APIs for data.** When a project needs data (market prices, fundamentals, macro, weather), Claude checks the [public-apis](https://github.com/public-apis/public-apis) catalogue first and prefers free or no-key APIs over scrapers or paid feeds.
+11. **MarkItDown.** Before reading a PDF, Office file, web page or YouTube link, Claude converts it to Markdown with Microsoft's [markitdown](https://github.com/microsoft/markitdown), which is easier for AI to read. It runs from its own pinned install, only on files I point it at, with third-party plugins off.
 
 There is also a reduced **Claude Desktop companion skill**. It brings the same voice and decision habits to Claude Desktop and sends anything that needs local files back to Claude Code.
 
 ## The split
 
-- **Claude Code** (this repo, cloned locally) is the main version. It edits memory, runs lint, installs secrets and runs the real, isolated courtroom sub-agents.
-- **Claude Desktop** gets a reduced skill (`desktop/personal-operator/`) for reading, discussion and decisions. It never claims to edit local memory, run local lint, install a local secret or run isolated courtroom agents. Those go back to Claude Code.
+- **Claude Code** (this repo, cloned locally) is the main version. It logs corrections, installs secrets and runs the real, isolated courtroom sub-agents.
+- **Claude Desktop** gets a reduced skill (`desktop/personal-operator/`) for reading, discussion and decisions. It never claims to edit local files, install a local secret or run isolated courtroom agents. Those go back to Claude Code.
 
 ## Layout
 
 - `rewire/`: deliberate personal rules. Never edited by any script or compiler, only by hand.
-- `compiled/`: your personal memory (index, journal, corrections, people, projects, decisions, courtroom records). Git-ignored, so it never leaves your machine. Written only through reviewed diffs.
+- `compiled/`: corrections and courtroom records. Git-ignored, so it never leaves your machine. General memory is Claude Code's built-in auto memory.
 - `templates/compiled/`: the blank versions that ship with the repo. The installer copies them into `compiled/` on first run.
 - `raw/`: imported exports and transcripts. Git-ignored and never rewritten.
-- `scripts/`: `lint_memory.py`, `compile_memory.py`, `set_secret.sh`, `install_global.sh`, and the brevity and coding-gate hooks.
+- `scripts/`: `set_secret.sh`, `install_global.sh`, and the brevity and coding-gate hooks.
 - `.claude/skills/`: personal wrapper skills, plus unmodified copies of the upstream UI/UX Pro Max and Humanizer skills.
 - `desktop/personal-operator/`: the packaged Claude Desktop skill.
 
@@ -74,7 +72,7 @@ On a fresh clone this first creates `compiled/` from the blank templates. It the
 
 ## Install (Claude Desktop)
 
-Zip `desktop/personal-operator/` and upload it under **Customize → Skills** on the personal account. When Desktop needs context, upload a reviewed `compiled/MEMORY.md` to the relevant Claude Project. Desktop's own account memory is separate from this kit's reviewed memory.
+Zip `desktop/personal-operator/` and upload it under **Customize → Skills** on the personal account. Desktop uses its own account memory.
 
 ## Secrets
 

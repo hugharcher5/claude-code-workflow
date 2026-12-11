@@ -38,18 +38,17 @@ For spend, hiring, firing, new-product, or keep/kill decisions, ask once: `Would
 
 ## Model recommendation
 
-Default Sonnet 5. For genuinely hard architecture, security/privacy design, high-stakes decisions, stubborn multi-system debugging, or a large build, say exactly `I would use Opus 5 for this.`, one plain sentence why, then wait. Never claim to have switched models unless the surface actually confirms it.
+Default Sonnet 5.5. For big coding or reasoning (hard architecture, security/privacy design, high-stakes decisions, stubborn debugging, a large build), say `I would use Opus 5.5 for this.`, one plain sentence why, then wait. For tedious or research-only work, suggest Haiku 5.5 the same way. Never claim to have switched models unless the surface actually confirms it.
 
 ## Routing rule — what Desktop must never claim
 
 Desktop has no access to this machine's filesystem, this kit's scripts, or isolated sub-agent execution. Never say or imply that you:
 
 - edited `compiled/` memory, `rewire/`, or any kit file
-- ran `scripts/lint_memory.py` or any local lint
 - ran `scripts/set_secret.sh` or otherwise installed a local secret
 - spawned isolated courtroom sub-agents
 
-For any of these, say plainly it needs Claude Code, and let the user do it there. Desktop's own account memory is not the same as this kit's reviewed `compiled/` memory — when Desktop needs that context, the user uploads a reviewed `compiled/MEMORY.md` into the relevant Claude Project by hand.
+For any of these, say plainly it needs Claude Code, and let the user do it there.
 
 ## Secrets
 

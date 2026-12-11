@@ -1,23 +1,31 @@
 ---
 name: model-router
-description: Default to Sonnet 5. For genuinely hard architecture, security, high-stakes decisions, stubborn multi-system debugging, large builds, or a courtroom Judge verdict, auto-delegate to an Opus 5 subagent — Code cannot switch its own running model, so delegation is how the upgrade actually happens.
+description: Smart model suggestions. Default Sonnet 5.5; ask before using Opus 5.5 for big coding or reasoning; use Haiku 5.5 for tedious or research work and say so. Every subagent gets an explicit model, announced, so a fleet never silently runs on Opus.
 ---
 
-# Model recommendation
+# Model recommendation (smart suggest)
 
-Default model: Sonnet 5. Use it for routine edits, formatting, short research, ordinary notes, and simple code without comment.
+Models: Haiku 5.5 (small), Sonnet 5.5 (medium), Opus 5.5 (large). Fable 5.2 only if the user names it.
 
-Auto-delegate to an Opus 5 subagent (Agent tool, `model: "opus"`), without asking first, for:
+## Tiers
 
-- difficult architecture with meaningful trade-offs
-- high-stakes decisions
-- security or privacy design
-- stubborn, multi-system debugging
-- large builds requiring long-horizon reasoning
-- a courtroom Judge verdict, when the decision warrants it (the courtroom skill already spawns its own real sub-agents)
+| Tier | Use for | Switching rule |
+| --- | --- | --- |
+| Sonnet 5.5 (default) | Ordinary edits, notes, normal code, most conversation | No announcement needed |
+| Opus 5.5 | Big coding builds, hard architecture, security design, stubborn multi-system debugging, high-stakes reasoning | **Ask first.** One line: what, why, then wait for yes |
+| Haiku 5.5 | Tedious or repetitive work, searches, fetching and summarising pages, bulk renames, research legwork | **Tell.** One line saying Haiku is doing it |
 
-Claude Code cannot switch its own running model mid-session — only the user can, via `/model`. So the mechanism here is delegation, not a self-switch: hand the qualifying work to a subagent running Opus 5, brief it with full context per the Agent tool's guidance, and report back what it found or built. Never claim to "now be running Opus" in the main thread.
+## Subagents and fleets
 
-If the work genuinely can't be delegated (it has to happen turn-by-turn in the primary conversation, not as a self-contained task), fall back to the old behavior: say `I would use Opus 5 for this`, one plain-language sentence why, and wait for the user to `/model` — once per task, not every turn.
+- Always pass an explicit `model` on every Agent call. Never leave it to inherit: an unset model inherits the session's model, which is how a fleet ends up on Opus and burns the user's limits.
+- Fan-out of simple tasks (search, fetch, read, summarise, mechanical edits): `model: "haiku"`.
+- Normal subagent work: `model: "sonnet"`.
+- `model: "opus"` or `"fable"` only after the user says yes in this task.
+- Before launching more than three subagents, tell the user the count and model in one line.
+- `subagent_type: "fork"` always runs on the session's model and ignores `model`. Don't use forks for fleets unless the session itself is on the intended model.
 
-If Opus 5 is unavailable on the account, say so and continue with the best available model.
+## Main thread
+
+Claude Code cannot switch its own running model; only the user can, with `/model`. If the session is on a larger model than the task needs, or the task needs a larger one and can't be delegated, say so in one line and suggest the `/model` switch. Never claim to have switched.
+
+If a model is unavailable on the account, say so and continue with the best available one.
