@@ -105,3 +105,65 @@ def test_hook_allows_read_only_bash(tmp_path):
 
 def test_hook_still_gates_edit(tmp_path):
     assert _run(tmp_path, "looks interesting", "Edit", {"file_path": "x"}) == "deny"
+
+
+# --- Destructive-command check ------------------------------------------------
+from enforce_coding_gate import dangerous_reason  # noqa: E402
+
+REPO = "/home/u/repo"
+
+
+@pytest.mark.parametrize("cmd", [
+    "rm -rf ~/.claude/skills/old",
+    "rm -rf /home/u/other",
+    "rm -r ../sibling",
+    "rm -rf .",
+    "rm -rf $TARGET",
+    "find . -name x | xargs rm -rf",
+    "git push --force origin main",
+    "git push -f",
+    "git push origin +main",
+    "git reset --hard HEAD~1",
+    "git clean -fd",
+    "cd /tmp && rm -rf /etc/thing",
+])
+def test_destructive_asks(cmd):
+    assert dangerous_reason(cmd, REPO)
+
+
+@pytest.mark.parametrize("cmd", [
+    "rm -rf build",
+    "rm -rf /home/u/repo/scripts/__pycache__",
+    "rm -rf /tmp/claude-1000/s/1/scratchpad/x",
+    "rm notes.md",
+    "rm -f ~/old.txt",
+    "git push origin main",
+    "git push --force-with-lease origin feature",
+    "git reset --soft HEAD~1",
+    "git clean -n",
+    "ls -rf",
+])
+def test_safe_passes(cmd):
+    assert dangerous_reason(cmd, REPO) is None
+
+
+def _decision(tmp_path, user_text, command, cwd=REPO):
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(json.dumps({"type": "user", "message": {"content": user_text}}) + "\n")
+    payload = {"tool_name": "Bash", "tool_input": {"command": command},
+               "transcript_path": str(transcript), "cwd": cwd}
+    out = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload),
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "allow"
+
+
+def test_danger_asks_even_after_go_ahead(tmp_path):
+    assert _decision(tmp_path, "go ahead", "rm -rf ~/.claude/skills/x") == "ask"
+
+
+def test_gate_deny_wins_over_ask(tmp_path):
+    assert _decision(tmp_path, "what is this?", "rm -rf ~/.claude/skills/x") == "deny"
+
+
+def test_approved_safe_command_allowed(tmp_path):
+    assert _decision(tmp_path, "go ahead", "rm -rf build") == "allow"

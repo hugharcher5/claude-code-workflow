@@ -10,6 +10,7 @@ transcript-driven, fail-open on missing/unreadable data.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import sys
@@ -25,6 +26,42 @@ STRONG_APPROVAL_RE = re.compile(
     r"commit|push|merge)\b",
     re.IGNORECASE,
 )
+
+# --- Project exemption (user-approved 17 Dec 2026) ----------------------------
+# The forensic accounting team runs autonomously: its subagents can never carry the user's
+# go-ahead, so the whole project is outside the plan-first gate (files, Bash, git).
+# The destructive-command check below still applies everywhere.
+# Economics team added 18 Dec 2026 (user decision: autonomous like forensics).
+FORENSICS_ROOT = "/mnt/c/Users/user/finances/accounting-forensics"
+ECONOMICS_ROOT = "/mnt/c/Users/user/finances/economics-team"
+AUTONOMOUS_ROOTS = (FORENSICS_ROOT, ECONOMICS_ROOT)
+
+
+def _norm(path: str, cwd: str) -> str:
+    path = (path or "").strip("'\"")
+    if not path:
+        return ""
+    if len(path) > 2 and path[1] == ":" and path[2] in "\\/":  # C:\Users\... -> /mnt/c/Users/...
+        path = "/mnt/" + path[0].lower() + path[2:].replace("\\", "/")
+    p = Path(os.path.expanduser(path))
+    if not p.is_absolute() and cwd:
+        p = Path(cwd) / p
+    return os.path.normpath(str(p))
+
+
+def in_forensics(path: str, cwd: str = "") -> bool:
+    p = _norm(path, cwd)
+    return any(p == r or p.startswith(r + "/") for r in AUTONOMOUS_ROOTS)
+
+
+def forensics_session(payload: dict) -> bool:
+    """True when the call comes from a session or subagent working in the forensics project."""
+    cwd = payload.get("cwd") or ""
+    if in_forensics(cwd):
+        return True
+    tp = (payload.get("transcript_path") or "").lower()
+    return "accounting-forensics" in tp or "economics-team" in tp
+
 
 # --- Bash classification -----------------------------------------------------
 
@@ -106,6 +143,60 @@ def bash_changes_files(command: str) -> bool:
     return any(_file_command_writes(seg) for seg in SEGMENT_SPLIT_RE.split(command))
 
 
+# --- Destructive-command check (asks even after a go-ahead) -------------------
+
+FORCE_PUSH_RE = re.compile(r"\bgit\s+(-C\s+\S+\s+)?push\b(?![^;&|\n]*--force-with-lease)[^;&|\n]*(\s--force\b|\s-[a-zA-Z]*f\b|\s\+\S)")
+RESET_HARD_RE = re.compile(r"\bgit\s+(-C\s+\S+\s+)?reset\b[^;&|\n]*--hard\b")
+CLEAN_RE = re.compile(r"\bgit\s+(-C\s+\S+\s+)?clean\b[^;&|\n]*\s-[a-zA-Z]*f")
+
+
+def _rm_outside(segment: str, cwd: str) -> bool:
+    """True for a recursive rm with a target outside cwd and outside scratch space."""
+    try:
+        tokens = shlex.split(segment, posix=True)
+    except ValueError:
+        tokens = segment.split()
+    while tokens and ("=" in tokens[0] or tokens[0] in {"sudo", "xargs", "env", "nohup", "time"}):
+        tokens = tokens[1:]
+    if not tokens or Path(tokens[0]).name != "rm":
+        return False
+    flags = [t for t in tokens[1:] if t.startswith("-")]
+    recursive = any(f in ("--recursive",) or (not f.startswith("--") and ("r" in f or "R" in f)) for f in flags)
+    if not recursive:
+        return False
+    targets = [t for t in tokens[1:] if not t.startswith("-")]
+    if not targets:
+        return True  # targets from xargs or stdin: can't tell where
+    base = Path(cwd) if cwd else None
+    for t in targets:
+        if "$" in t or "`" in t:
+            return True  # a variable may be empty or point anywhere
+        if _is_scratch(t):
+            continue
+        p = Path(os.path.expanduser(t))
+        if not p.is_absolute():
+            if base is None:
+                return True
+            p = base / p
+        p = Path(os.path.normpath(p))
+        if base is None or not (p == base or base in p.parents) or p == base:
+            return True
+    return False
+
+
+def dangerous_reason(command: str, cwd: str = "") -> str | None:
+    """A plain-language reason when a Bash command is destructive, else None."""
+    if FORCE_PUSH_RE.search(command):
+        return "force-push rewrites history on the remote."
+    if RESET_HARD_RE.search(command):
+        return "git reset --hard throws away uncommitted work."
+    if CLEAN_RE.search(command):
+        return "git clean -f deletes untracked files for good."
+    if any(_rm_outside(seg, cwd) for seg in SEGMENT_SPLIT_RE.split(command)):
+        return "recursive delete outside this project and outside /tmp."
+    return None
+
+
 def is_approval(user_text: str) -> bool:
     if PLAN_REQUEST_RE.search(user_text) and not STRONG_APPROVAL_RE.search(user_text):
         return False
@@ -179,6 +270,16 @@ def deny(reason: str) -> None:
     }))
 
 
+def ask(reason: str) -> None:
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": reason,
+        }
+    }))
+
+
 def main() -> int:
     raw = sys.stdin.read()
     try:
@@ -187,27 +288,48 @@ def main() -> int:
         return 0
 
     tool = payload.get("tool_name")
+    cwd = payload.get("cwd") or ""
+    tool_input = payload.get("tool_input") or {}
+    danger = None
     if tool == "Bash":
-        command = (payload.get("tool_input") or {}).get("command", "")
+        command = tool_input.get("command", "")
+        danger = dangerous_reason(command, cwd)
         if not bash_changes_files(command):
+            return 0
+        if forensics_session(payload) or any(r in command for r in AUTONOMOUS_ROOTS):
+            if danger:
+                ask(f"Destructive-command check (coding gate): {danger} Confirm only if you meant this.")
             return 0
     elif tool not in GATED_TOOLS:
         return 0
+    elif in_forensics(tool_input.get("file_path") or tool_input.get("notebook_path") or "", cwd):
+        return 0
+    elif _is_scratch(tool_input.get("file_path") or tool_input.get("notebook_path") or ""):
+        return 0  # scratch space is never gated (rewire/coding-gate.md), for Write/Edit as for Bash
+
+    # The plan-first gate runs first; the danger check applies even after a go-ahead.
+    if gate_allows(payload, tool) and danger:
+        ask(f"Destructive-command check (coding gate): {danger} Confirm only if you meant this.")
+    return 0
+
+
+def gate_allows(payload: dict, tool: str) -> bool:
+    """Run the plan-first gate. Returns True when the call may go ahead; prints a deny otherwise."""
 
     transcript_path = payload.get("transcript_path")
     if not transcript_path:
-        return 0
+        return True
 
     entries = load_transcript(transcript_path)
     if not entries:
-        return 0
+        return True
 
     user_text = SYSTEM_REMINDER_RE.sub("", last_user_text(entries))
     if not user_text.strip():
-        return 0  # nothing to check against - fail open
+        return True  # nothing to check against - fail open
 
     if is_approval(user_text):
-        return 0
+        return True
 
     what = "this shell command changes files" if tool == "Bash" else "editing files"
     deny(
@@ -216,7 +338,7 @@ def main() -> int:
         "wait for confirmation (e.g. 'go ahead', 'yes', 'do it'). Read-only "
         "commands and scratchpad writes are allowed."
     )
-    return 0
+    return False
 
 
 if __name__ == "__main__":
